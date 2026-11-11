@@ -2,6 +2,16 @@
 
 Keep important setup decisions, troubleshooting findings, and verification results here as work progresses. Store only credential references, never token values.
 
+## Dashboard change workflow
+
+1. Inspect the current saved dashboard, relevant sensor states/units, and installed card resources before choosing an implementation. Reuse installed components where suitable. The dryer source, tests, and export command are in [Cleaning dashboard](#cleaning-dashboard-tumble-dryer-progress-card---2026-11-04).
+2. Implement and test the local card source. Use unit tests and browser-local fixture states for lifecycle cases; do not operate appliances or write live sensor states merely to test a display.
+3. Deploy only when the user requested a live dashboard change. Editing or committing the local source does not update Home Assistant. Retain the original dashboard snapshot, compare it with a fresh read immediately before saving, and abort/re-read if it changed. Patch only the intended card, preserving other cards, views, and settings.
+4. Re-read the saved configuration and compare it with the intended update. Check the actual browser rendering, sensor-driven updates, and desktop/phone layouts. A successful save response or a passing unit test alone does not verify the deployed card. Use `agent-browser` for UI work and manual browser sign-in.
+5. Report whether work is local-only or deployed, which checks passed, and any remaining limitations. Update the project notes with the verified outcome.
+
+For access failures, use [MCP setup](#devin-mcp-setup---2026-11-04) and [macOS local-network troubleshooting](#resolved-macos-local-network-access) below. A working browser or curl request does not prove that an existing agent process has the same network access.
+
 ## Devin MCP setup - 2026-11-04
 
 - Server name: `homeassistant`.
@@ -64,14 +74,14 @@ If the running session already inherited the token, no logout or restart is need
 
 - Deployed to Home > Cleaning: `http://192.168.0.3:8123/dashboard-home/cleaning`. The storage dashboard's `url_path` is `dashboard-home`, and the view's `path` is `cleaning`.
 - Replaced only the dryer placeholder (`custom:mushroom-template-card`, primary `Hello, {{user}}`, secondary `How are you?`). Preserved all other dashboard views and settings. The card uses the already-installed `custom:button-card` and the view's Fluvy theme; no new integrations, helpers, automations, or frontend dependencies were installed.
-- Source of truth for the card configuration and display logic: `tumble-dryer-card.mjs`. Its default export is the JSON-compatible Lovelace card object. `dryerCycle` is embedded as a JavaScript template when serialized, so the local file is not a browser runtime dependency. Changes to the local module must be redeployed to the dashboard.
+- Source of truth for the card configuration and display logic: `tumble-dryer-card.mjs`. Its default export is the JSON-compatible Lovelace card object. `dryerCycle` is embedded as a JavaScript template when serialized, so the local file is not a browser runtime dependency.
 - Run dependency-free tests from the repository root: `node --test projects/homeassistant/tumble-dryer-card.test.mjs`. Syntax checks: `node --check projects/homeassistant/tumble-dryer-card.mjs` and `node --check projects/homeassistant/tumble-dryer-card.test.mjs`.
 - Export the card object for the dashboard editor with `node --input-type=module -e 'import card from "./projects/homeassistant/tumble-dryer-card.mjs"; console.log(JSON.stringify(card, null, 2))'` from the repository root. JSON is accepted as YAML in the card's code editor.
 - Sensor inputs: `sensor.tumble_dryer`, `sensor.tumble_dryer_elapsed_time`, `sensor.tumble_dryer_remaining_time`, `sensor.tumble_dryer_programme`, `sensor.tumble_dryer_programme_phase`, `sensor.tumble_dryer_start`, `sensor.tumble_dryer_finish`, `sensor.tumble_dryer_start_in`, and `binary_sensor.tumble_dryer_problem`. Elapsed/remaining values are minutes; start delay is hours; start/finish are timestamps.
 - Estimated progress is `100 * elapsed / (elapsed + remaining)`, rounded and capped at 99% while active. The dryer can revise its remaining-time estimate, so progress can move backwards. Only explicit completion or a running cycle's anti-crease/finished phase displays 100%. No wall-clock extrapolation is used while paused.
 - The card shows remaining time, programme/phase, progress, elapsed time, and localized start/estimated-finish times. Completion changes it to a green "Ready to unload" display. Idle/off, offline, interrupted, scheduled, fault, and missing-data states avoid misleading stale progress. Paused cycles suppress the finish estimate. Tap opens more-info; hold and double-tap do nothing. No appliance-control calls are configured.
 - Verification: 15 Node tests pass. Browser-local fixture tests checked running, remaining-time updates, paused, complete, idle, offline, and missing-time states without changing backend sensor states. Desktop and 390px phone layouts were checked; the phone card had no horizontal overflow. The actual cycle completed during verification and the live card updated to 100% / "Ready to unload". Tapping the card opened the dryer more-info dialog.
-- The MCP Assist API did not expose the dryer entities. Authenticated REST `/api/states` and WebSocket `lovelace/config` were used for inspection; the dashboard was saved through the signed-in browser's `hass.callWS` with `lovelace/config/save`. Compare the latest dashboard configuration with the inspected snapshot before saving, preserve unrelated cards, and verify the saved result. Use `agent-browser` for UI work and manual browser sign-in; keep tokens out of logs and source files.
+- The MCP Assist API did not expose the dryer entities. Authenticated REST `/api/states` and WebSocket `lovelace/config` were used for inspection; the dashboard was saved through the signed-in browser's `hass.callWS` with `lovelace/config/save`.
 
 ### References
 
